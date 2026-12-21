@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GlowKit Order Admin</title>
+<style>
+:root{--purple:#7c3aed;--purple2:#a78bfa;--bg:#faf7ff;--card:#fff;--ink:#241b3a;--muted:#6b6285;--line:#e9e2fb;--green:#15803d;--amber:#b45309;--red:#b91c1c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:860px;margin:0 auto;padding:16px 14px 90px}
+header.top{display:flex;align-items:center;gap:10px;padding:10px 0 4px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--purple),var(--purple2));display:grid;place-items:center;color:#fff;font-weight:800}
+h1{font-size:20px;margin:0}.sub{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 6px 24px rgba(124,58,237,.06)}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff}
+button{border:0;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:700;cursor:pointer}
+.btn{background:var(--purple);color:#fff;width:100%}.btn2{background:#efe9ff;color:var(--purple)}
+.btnG{background:var(--green);color:#fff}.btnA{background:#fef3c7;color:var(--amber)}.btnR{background:#fee2e2;color:var(--red)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+@media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.stat b{font-size:22px;display:block}.stat span{color:var(--muted);font-size:12px}
+.filters{display:flex;gap:8px;overflow-x:auto;padding:6px 0 12px}
+.chip{white-space:nowrap;background:#fff;border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px}
+.chip.on{background:var(--purple);color:#fff;border-color:var(--purple)}
+.order{margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800}
+.b-cod{background:#fef3c7;color:var(--amber)}.b-pre{background:#dcfce7;color:var(--green)}.b-st{background:#efe9ff;color:var(--purple)}
+.addr{color:var(--muted);font-size:14px;line-height:1.5;margin:8px 0}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.actions a{text-decoration:none}
+.actions button{width:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+small{color:var(--muted)}
+.hidden{display:none!important}
+.modal{position:fixed;inset:0;background:rgba(20,12,40,.55);display:grid;place-items:end center;padding:12px;z-index:20}
+.modal .card{max-width:640px;width:100%;max-height:86vh;overflow:auto}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:var(--ink);color:#fff;padding:11px 16px;border-radius:999px;font-size:14px;z-index:30}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">G</div>
+    <div><h1>GlowKit Order Admin</h1><div class="sub">7-in-1 Set orders · customer addresses stay private</div></div>
+  </header>
+
+  <!-- LOGIN -->
+  <section id="loginView" class="card">
+    <h2 style="margin:4px 0 6px">Enter your admin code</h2>
+    <p class="sub" id="loginHint">Demo mode is on (no backend connected yet). Demo code: <b>2468</b>. Sample orders only.</p>
+    <input id="codeInput" type="password" inputmode="numeric" placeholder="Admin code" autocomplete="off">
+    <div style="height:10px"></div>
+    <button class="btn" id="loginBtn">Open Admin</button>
+    <p class="sub" id="loginErr" style="color:var(--red)"></p>
+  </section>
+
+  <!-- ADMIN -->
+  <section id="adminView" class="hidden">
+    <div class="stats">
+      <div class="stat"><b id="stToday">0</b><span>Orders today</span></div>
+      <div class="stat"><b id="stCalls">0</b><span>COD calls pending</span></div>
+      <div class="stat"><b id="stPrepaid">0</b><span>Prepaid to confirm</span></div>
+      <div class="stat"><b id="stRevenue">₹0</b><span>Confirmed revenue</span></div>
+      <div class="stat"><b id="stVisits">0</b><span>Store visits</span></div>
+    </div>
+    <input id="search" placeholder="Search name, mobile, Order ID, PIN…">
+    <div class="filters" id="filters">
+      <button class="chip on" data-f="all">All orders</button>
+      <button class="chip" data-f="calls">📞 COD Call Queue</button>
+      <button class="chip" data-f="prepaid">Prepaid</button>
+      <button class="chip" data-f="dispatch">To dispatch</button>
+      <button class="chip" data-f="done">Delivered</button>
+    </div>
+    <div id="orders"></div>
+    <p class="sub" id="modeNote"></p>
+    <button class="btn2" id="logoutBtn" style="width:100%">Lock admin</button>
+  </section>
+</div>
+
+<!-- CALL SCRIPT MODAL -->
+<div id="scriptModal" class="modal hidden">
+  <div class="card">
+    <h3 style="margin-top:0">COD verification call — 30 seconds</h3>
+    <p>“Hello, I am calling from GlowKit about your order <b id="scId"></b> for the 7-in-1 set, ₹<b id="scTotal"></b> cash on delivery. Can I confirm your address?”</p>
+    <ol>
+      <li>Read back: name, full address, PIN, landmark.</li>
+      <li>Ask: “Will you be available to receive and pay ₹<span id="scTotal2"></span> in cash/UPI on delivery?”</li>
+      <li>Confirm an alternate number if available.</li>
+      <li>Close: “Thank you, your order is confirmed. Delivery in 3–5 days. Please keep your phone reachable.”</li>
+    </ol>
+    <p><b>No answer:</b> try again after 2 hours, then next morning. After 3 failed attempts, mark Cancelled — do not dispatch.</p>
+    <p><b>Red flags:</b> wrong PIN for the city, refuses to confirm address, asks to change to a different person/city repeatedly. Do not dispatch; note it.</p>
+    <button class="btn" onclick="document.getElementById('scriptModal').classList.add('hidden')">Done</button>
+  </div>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+/* ===== CONFIG — Muse fills these two lines at launch ===== */
+var ORDER_ENDPOINT = "https://script.google.com/macros/s/AKfycbxwZaUALeXdjPglZpammyMgdNZh6Lwnnv0YdErFsKQSBSOmVS2UIJ55hP1KcK2Qips1lQ/exec";   // Apps Script Web app URL (ends with /exec).
+var DEMO_CODE = "2468";    // Demo only. Live mode: code is checked by Google server.
+var STATUSES = ["New","COD Call Pending","Call Verified","Confirmed","Paid - Dispatch","Meesho Ordered","Dispatched","Delivered","Returned / RTO","Cancelled"];
+
+var SAMPLE = [
+ {OrderID:"GLOW-SAMPLE1",CreatedAt:new Date().toISOString(),Name:"Sample Customer (COD)",Mobile:"9000000000",AltMobile:"",PIN:"580020",Address:"Sample address, MG Market area",City:"Hubballi",State:"Karnataka",Landmark:"Opposite sample shop",Qty:1,PaymentType:"COD",PlannerAddon:"No",Total:499,PaymentStatus:"Pay on delivery",OrderStatus:"COD Call Pending",CallAttempts:0,CallNotes:"",MeeshoOrderId:"",TrackingNote:""},
+ {OrderID:"GLOW-SAMPLE2",CreatedAt:new Date().toISOString(),Name:"Sample Prepaid Customer",Mobile:"9000000001",AltMobile:"",PIN:"560001",Address:"Sample address 2",City:"Bengaluru",State:"Karnataka",Landmark:"",Qty:2,PaymentType:"Prepaid",PlannerAddon:"No",Total:718,PaymentStatus:"Payment pending",OrderStatus:"New",CallAttempts:0,CallNotes:"",MeeshoOrderId:"",TrackingNote:""}
+];
+
+var state = { code:"", orders:[], visits:[], filter:"all" };
+var $ = function(id){ return document.getElementById(id); };
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.classList.remove("hidden"); setTimeout(function(){t.classList.add("hidden")},2200); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]}); }
+function money(n){ return "₹" + Number(n||0).toLocaleString("en-IN"); }
+
+function api(params){
+  var q = new URLSearchParams(params); q.set("code", state.code);
+  return fetch(ORDER_ENDPOINT + "?" + q.toString()).then(function(r){ return r.json(); });
+}
+function apiList(){
+  return fetch(ORDER_ENDPOINT, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({action:"list", code: state.code})}).then(function(r){ return r.json(); });
+}
+
+function loadOrders(){
+  if(!ORDER_ENDPOINT){ state.orders = SAMPLE.slice(); render(); return Promise.resolve(); }
+  return apiList().then(function(res){
+    if(!res.ok) throw new Error("unauthorized");
+    state.orders = res.orders || []; state.visits = res.visits || []; render();
+  });
+}
+
+function updateOrder(id, patch){
+  var o = state.orders.find(function(x){ return x.OrderID===id; });
+  if(o) Object.assign(o, patch);
+  render();
+  if(!ORDER_ENDPOINT){ toast("Demo: saved on this screen only"); return; }
+  var p = {action:"update", id:id};
+  if(patch.OrderStatus) p.status = patch.OrderStatus;
+  if(patch.PaymentStatus) p.paymentStatus = patch.PaymentStatus;
+  if(patch.CallNotes!==undefined) p.callNotes = patch.CallNotes;
+  if(patch.CallAttempts!==undefined) p.callAttempts = patch.CallAttempts;
+  if(patch.MeeshoOrderId!==undefined) p.meeshoOrderId = patch.MeeshoOrderId;
+  api(p).then(function(res){ toast(res.ok ? "Saved ✓" : "Save failed — try again"); })
+        .catch(function(){ toast("Network issue — check Sheet"); });
+}
+
+function render(){
+  var today = new Date().toDateString();
+  var calls = state.orders.filter(function(o){ return o.OrderStatus==="COD Call Pending"; });
+  var pre = state.orders.filter(function(o){ return o.PaymentType==="Prepaid" && o.PaymentStatus==="Payment pending"; });
+  var rev = state.orders.filter(function(o){ return ["Confirmed","Call Verified","Paid - Dispatch","Meesho Ordered","Dispatched","Delivered"].indexOf(o.OrderStatus)>=0; })
+                        .reduce(function(s,o){ return s + Number(o.Total||0); },0);
+  $("stToday").textContent = state.orders.filter(function(o){ return new Date(o.CreatedAt).toDateString()===today; }).length;
+  $("stCalls").textContent = calls.length;
+  $("stPrepaid").textContent = pre.length;
+  $("stRevenue").textContent = money(rev);
+  var vv=$("stVisits"); if(vv) vv.textContent = (state.visits||[]).length;
+  $("modeNote").textContent = ORDER_ENDPOINT ? "Live mode: orders load from your Google Sheet." : "Demo mode: sample orders. Connect the backend URL to go live.";
+
+  var q = $("search").value.trim().toLowerCase();
+  var list = state.orders.filter(function(o){
+    if(state.filter==="calls" && o.OrderStatus!=="COD Call Pending") return false;
+    if(state.filter==="prepaid" && o.PaymentType!=="Prepaid") return false;
+    if(state.filter==="dispatch" && ["Confirmed","Call Verified","Paid - Dispatch"].indexOf(o.OrderStatus)<0) return false;
+    if(state.filter==="done" && o.OrderStatus!=="Delivered") return false;
+    if(q && (o.OrderID+" "+o.Name+" "+o.Mobile+" "+o.PIN+" "+o.City).toLowerCase().indexOf(q)<0) return false;
+    return true;
+  });
+
+  $("orders").innerHTML = list.length ? list.map(function(o){
+    var isCod = o.PaymentType==="COD";
+    var opts = STATUSES.map(function(s){ return '<option '+(s===o.OrderStatus?"selected":"")+'>'+s+'</option>'; }).join("");
+    return '<article class="card order">' +
+      '<div class="row"><div><b>'+esc(o.OrderID)+'</b> <span class="badge '+(isCod?"b-cod":"b-pre")+'">'+esc(o.PaymentType)+'</span> <span class="badge b-st">'+esc(o.OrderStatus)+'</span></div><b>'+money(o.Total)+'</b></div>' +
+      '<div style="margin-top:8px"><b>'+esc(o.Name)+'</b> · '+esc(o.Mobile)+(o.AltMobile?' · Alt: '+esc(o.AltMobile):'')+'</div>' +
+      '<p class="addr">'+esc(o.Address)+', '+esc(o.City)+' — '+esc(o.PIN)+', '+esc(o.State)+(o.Landmark?'<br>Landmark: '+esc(o.Landmark):'')+'<br>Qty '+esc(o.Qty)+' · Planner add-on: '+esc(o.PlannerAddon)+' · '+esc(o.PaymentStatus)+' · Call attempts: '+esc(o.CallAttempts||0)+'</p>' +
+      '<div class="actions">' +
+        '<a href="tel:+91'+esc(o.Mobile)+'"><button class="btnG">📞 Call customer</button></a>' +
+        '<button class="btn2" data-copy="'+esc(o.OrderID)+'">Copy address</button>' +
+      '</div>' +
+      (isCod ? '<div class="actions"><button class="btnA" data-script="'+esc(o.OrderID)+'">Call script</button><button class="btn2" data-attempt="'+esc(o.OrderID)+'">No answer +1 attempt</button></div>' : '') +
+      '<div class="grid2"><select data-status="'+esc(o.OrderID)+'">'+opts+'</select>' +
+      (isCod ? '<button class="btnG" data-verify="'+esc(o.OrderID)+'">✓ Call verified</button>'
+             : '<button class="btnG" data-paid="'+esc(o.OrderID)+'">✓ Payment received</button>') + '</div>' +
+      '<div style="height:8px"></div><input data-meesho="'+esc(o.OrderID)+'" placeholder="Meesho order ID (after you place it)" value="'+esc(o.MeeshoOrderId||'')+'">' +
+      '<div style="height:8px"></div><textarea data-notes="'+esc(o.OrderID)+'" rows="2" placeholder="Call / order notes">'+esc(o.CallNotes||'')+'</textarea>' +
+      '<div style="height:8px"></div><button class="btn2" data-save="'+esc(o.OrderID)+'" style="width:100%">Save notes + Meesho ID</button>' +
+    '</article>';
+  }).join("") : '<div class="card">No orders in this view yet.</div>';
+
+  document.querySelectorAll("[data-status]").forEach(function(el){ el.addEventListener("change",function(){ updateOrder(el.dataset.status,{OrderStatus:el.value}); }); });
+  document.querySelectorAll("[data-copy]").forEach(function(el){ el.addEventListener("click",function(){
+    var o=state.orders.find(function(x){return x.OrderID===el.dataset.copy;});
+    var txt=o.Name+"\n"+o.Address+", "+o.City+" - "+o.PIN+", "+o.State+"\nMobile: "+o.Mobile+(o.Landmark?"\nLandmark: "+o.Landmark:"");
+    if(navigator.clipboard) navigator.clipboard.writeText(txt).then(function(){toast("Address copied ✓")}); else toast(txt);
+  });});
+  document.querySelectorAll("[data-script]").forEach(function(el){ el.addEventListener("click",function(){
+    var o=state.orders.find(function(x){return x.OrderID===el.dataset.script;});
+    $("scId").textContent=o.OrderID; $("scTotal").textContent=o.Total; $("scTotal2").textContent=o.Total;
+    $("scriptModal").classList.remove("hidden");
+  });});
+  document.querySelectorAll("[data-attempt]").forEach(function(el){ el.addEventListener("click",function(){
+    var o=state.orders.find(function(x){return x.OrderID===el.dataset.attempt;});
+    updateOrder(o.OrderID,{CallAttempts:Number(o.CallAttempts||0)+1});
+  });});
+  document.querySelectorAll("[data-verify]").forEach(function(el){ el.addEventListener("click",function(){ updateOrder(el.dataset.verify,{OrderStatus:"Call Verified"}); }); });
+  document.querySelectorAll("[data-paid]").forEach(function(el){ el.addEventListener("click",function(){ updateOrder(el.dataset.paid,{PaymentStatus:"Paid",OrderStatus:"Confirmed"}); }); });
+  document.querySelectorAll("[data-save]").forEach(function(el){ el.addEventListener("click",function(){
+    var id=el.dataset.save;
+    updateOrder(id,{CallNotes:document.querySelector('[data-notes="'+id+'"]').value, MeeshoOrderId:document.querySelector('[data-meesho="'+id+'"]').value});
+  });});
+}
+
+$("filters").addEventListener("click",function(e){
+  if(!e.target.dataset.f) return;
+  state.filter=e.target.dataset.f;
+  document.querySelectorAll(".chip").forEach(function(c){c.classList.toggle("on",c===e.target);});
+  render();
+});
+$("search").addEventListener("input",render);
+
+$("loginBtn").addEventListener("click",function(){
+  var code=$("codeInput").value.trim();
+  $("loginErr").textContent="";
+  if(!ORDER_ENDPOINT){
+    if(code!==DEMO_CODE){ $("loginErr").textContent="Wrong demo code. Try 2468."; return; }
+    state.code=code; $("loginView").classList.add("hidden"); $("adminView").classList.remove("hidden"); loadOrders(); return;
+  }
+  state.code=code;
+  loadOrders().then(function(){
+    $("loginView").classList.add("hidden"); $("adminView").classList.remove("hidden"); toast("Welcome back ✓"); setInterval(function(){ if(state.code) loadOrders().catch(function(){}); }, 60000);
+  }).catch(function(){ $("loginErr").textContent="Wrong code or backend not reachable."; });
+});
+$("codeInput").addEventListener("keydown",function(e){ if(e.key==="Enter") $("loginBtn").click(); });
+$("logoutBtn").addEventListener("click",function(){
+  state.code=""; state.orders=[]; $("adminView").classList.add("hidden"); $("loginView").classList.remove("hidden"); $("codeInput").value="";
+});
+if(ORDER_ENDPOINT){ $("loginHint").textContent="Live mode: your code is checked securely by Google before any address loads."; }
+</script>
+</body>
+</html>

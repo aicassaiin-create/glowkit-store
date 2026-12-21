@@ -30,6 +30,8 @@
  */
 
 var OWNER_EMAIL = 'aicassai.in@gmail.com'; // order alerts go here (change if needed)
+var SPREADSHEET_ID = '1f2dO_5tumAdzZuHt1YH31Njgphr7o1bjG2lNKnKlBLc'; // GlowKit Orders sheet (works bound or standalone)
+function ss_() { return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SPREADSHEET_ID); }
 var SHEET_NAME = 'Orders';
 var PRICE_PREPAID = 399;
 var PRICE_COD = 499;
@@ -42,7 +44,7 @@ var HEADERS = ['OrderID','CreatedAt','Name','Mobile','AltMobile','Email','PIN','
   'TrackingNote','UpdatedAt','RazorpayOrderId','RazorpayPaymentId'];
 
 function setup() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
   var sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
   sh.clear();
   sh.appendRow(HEADERS);
@@ -56,8 +58,8 @@ function setup() {
 }
 
 function sheet_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
-  if (!sh) { setup(); sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME); }
+  var sh = ss_().getSheetByName(SHEET_NAME);
+  if (!sh) { setup(); sh = ss_().getSheetByName(SHEET_NAME); }
   return sh;
 }
 
@@ -92,7 +94,7 @@ function doPost(e) {
       return verifyPayment_(d);
     }
     if (d.type === 'visit') {
-      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var ss = ss_();
       var vs = ss.getSheetByName('Visits') || ss.insertSheet('Visits');
       if (vs.getLastRow() === 0) vs.appendRow(['VisitedAt', 'Source', 'Page']);
       vs.appendRow([new Date(), String(d.source || 'direct'), String(d.page || 'store')]);
@@ -254,7 +256,7 @@ function listPayload_() {
     orders.push(o);
   }
   var visits = [];
-  var vs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Visits');
+  var vs = ss_().getSheetByName('Visits');
   if (vs && vs.getLastRow() > 1) {
     var vrows = vs.getDataRange().getValues();
     for (var k = vrows.length - 1; k >= 1 && visits.length < 500; k--) {
