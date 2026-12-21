@@ -618,7 +618,7 @@ footer .biz{color:var(--ink);font-weight:600}
  <div class="faq">
   <details id="privacy"><summary>Privacy Policy</summary><div class="a">
    <p>We collect only what your order needs: your name, mobile number, delivery address and PIN code, and your email if you choose to add it. We use these details to confirm and deliver your order, make the COD verification call, and share your tracking ID and Glow-Up Planner PDF on WhatsApp/SMS.</p>
-   <p>We do not sell your personal details. Payments are processed by Razorpay on their secure payment pages — your card or UPI details are never entered or stored on this website.</p>
+   <p>We do not sell your personal details. Payments are processed by Razorpay through their secure checkout — your card or UPI details are never entered or stored on this website.</p>
    <p>To correct or delete your details, contact customer support with your Order ID and we will action your request.</p>
    <p class="support-line" data-support-line>Support: WhatsApp/Call <a href="tel:+917019715755">+91 7019715755</a> · Email <a href="mailto:Aicassai.in@gmail.com">Aicassai.in@gmail.com</a> (Mon–Sat, 10 AM–7 PM IST)</p>
   </div></details>
@@ -779,10 +779,20 @@ footer .biz{color:var(--ink);font-weight:600}
 <div class="lightbox" id="lightbox" role="dialog" aria-label="Photo zoom"><button class="lb-close" id="lbClose" aria-label="Close">✕</button><figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure></div>
 <div class="toast" id="toast">Add your address to order — prepaid: no call, COD: we call you to verify</div>
 
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
 /* ===== OWNER SETTINGS — fill these in to go live (public URLs / contact only, never keys) =====
    ORDER_ENDPOINT: Google Apps Script Web app URL (ends with /exec) from the order-backend pack.
      Until it is set, Place Order runs in honest demo-safe mode and does not claim the order is saved.
+     DIRECT PAYMENT (no middle phase): for a prepaid order the backend should create a Razorpay
+     order server-side and return {ok:true, orderId, razorpayOrderId, keyId, amount} where amount
+     is in paise. The page then opens Razorpay Standard Checkout immediately on the Payment
+     Options screen (PhonePe / Google Pay / UPI / card) with name, email and mobile pre-filled.
+     After payment the page POSTs {action:"verify_payment", razorpay_order_id, razorpay_payment_id,
+     razorpay_signature} to ORDER_ENDPOINT and shows "confirmed" only when it returns {ok:true}.
+     If the response has no razorpayOrderId/keyId (keys not set yet), the page falls back to the
+     prefilled Payment Page links below so payments still work. Never put the Razorpay key
+     secret in this page — keyId is the public key id only.
    PAYMENT_LINKS: one Razorpay Payment Page per exact prepaid total, using the LONG
      pages.razorpay.com URLs (short links drop prefill params). The amount is fixed
      on each page and taken automatically; the gateway offers UPI (PhonePe, Google Pay,
@@ -924,6 +934,8 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLb()});
 var payChoice='prepaid';
 var orderAttempt=null; /* {oid, locked} — one Order ID per attempt, stable across the payment step */
 var payRedirectTimer=null; /* pending auto-redirect to the prefilled Razorpay page */
+var pendingCheckout=null; /* {t,oid,razorpayOrderId,keyId,amount,total} for direct Razorpay Checkout */
+var checkoutState='idle'; /* idle | open | verifying | done */
 function clearPayRedirect(){
  if(payRedirectTimer){clearTimeout(payRedirectTimer);payRedirectTimer=null}
 }
@@ -943,6 +955,10 @@ function paymentUrlWithPrefill(link){
 }
 function resetAttempt(){
  clearPayRedirect();
+ pendingCheckout=null;checkoutState='idle';
+ var form=document.getElementById('qoForm');if(form)form.style.display='';
+ var pn=document.getElementById('plannerNote');if(pn)pn.style.display='';
+ var cp=document.querySelector('.co-place');if(cp)cp.style.display='';
  orderAttempt=null;
  var btn=document.getElementById('qoSubmit');
  if(btn)btn.disabled=false;
@@ -1141,7 +1157,7 @@ function qoCheck(id,test){
  el.addEventListener('input',function(){var w=el.closest('.field');if(w)w.classList.remove('bad')});
  el.addEventListener('change',function(){var w=el.closest('.field');if(w)w.classList.remove('bad')});
 });
-function showOrderSuccess(t,oid,saved){
+function showOrderSuccess(t,oid,saved,gateway){
  var g=function(id){return document.getElementById(id).value.trim()};
  var phone=g('qoPhone'),email=g('qoEmail');
  var payLine=(payChoice==='prepaid'?'Prepaid ':'COD ')+fmt(t.set)+' × '+t.qty+(t.discount>0?' − '+fmt(t.discount)+' bundle discount ('+Math.round(t.rate*100)+'% off)':'')+(payChoice==='prepaid'?' (FREE Glow-Up Planner PDF included)':(t.addon?' + Glow-Up Planner PDF ₹99':''));
@@ -1175,7 +1191,18 @@ function showOrderSuccess(t,oid,saved){
  });
  var payBtn=document.getElementById('qoPayBtn'),payNote=document.getElementById('qoPayNote');
  var prefilledPayUrl='';
- if(payChoice==='prepaid'){
+ pendingCheckout=null;
+ if(payChoice==='prepaid'&&gateway&&gateway.razorpayOrderId&&gateway.keyId&&typeof Razorpay!=='undefined'){
+  /* Direct flow: open Razorpay Checkout straight on Payment Options.
+     This panel stays behind the modal as the fallback if it is dismissed. */
+  var amt=Number(gateway.amount)||0;
+  if(!amt)amt=t.total*100;else if(amt===t.total)amt=amt*100; /* amount is paise */
+  pendingCheckout={t:t,oid:oid,razorpayOrderId:gateway.razorpayOrderId,keyId:gateway.keyId,amount:amt,total:t.total};
+  payBtn.style.display='';payNote.style.display='';
+  payBtn.href='#';payBtn.classList.remove('disabled');
+  payBtn.textContent='Pay '+fmt(t.total)+' \u2014 UPI / Card';
+  payNote.textContent='Opening secure payment\u2026 amount and your details are already filled. If the payment window does not open, tap the Pay button.';
+ }else if(payChoice==='prepaid'){
   payBtn.style.display='';payNote.style.display='';
   var link=PAYMENT_LINKS[t.total]||'';
   if(link){
@@ -1204,13 +1231,122 @@ function showOrderSuccess(t,oid,saved){
     so they can see the total; the Pay button above (same prefilled URL)
     stays as the fallback if the redirect is interrupted. */
  clearPayRedirect();
- if(payChoice==='prepaid'&&prefilledPayUrl){
+ if(payChoice==='prepaid'&&pendingCheckout){
+  /* No middle phase: straight to Razorpay Payment Options. */
+  payRedirectTimer=setTimeout(function(){
+   payRedirectTimer=null;
+   openRazorpayCheckout();
+  },150);
+ }else if(payChoice==='prepaid'&&prefilledPayUrl){
   payRedirectTimer=setTimeout(function(){
    payRedirectTimer=null;
    window.location.href=prefilledPayUrl;
-  },3500);
+  },600);
  }
 }
+/* ===== Razorpay Standard Checkout: direct Payment Options, no retyping ===== */
+function showCheckoutFallback(kind){
+ if(!pendingCheckout)return;
+ document.getElementById('qoSuccessTitle').textContent='Almost done \u2014 complete your payment to confirm';
+ document.getElementById('qoSuccessMsg').textContent=kind==='failed'
+  ?'Payment did not go through. Tap Pay below to try again with PhonePe, Google Pay, any UPI app or card \u2014 amount and your details are already filled.'
+  :'Payment window closed before payment. Tap Pay below to reopen secure payment \u2014 amount and your details are already filled, no retyping.';
+ var payBtn=document.getElementById('qoPayBtn'),payNote=document.getElementById('qoPayNote');
+ payBtn.style.display='';payBtn.href='#';payBtn.classList.remove('disabled');
+ payBtn.textContent='Pay '+fmt(pendingCheckout.total)+' \u2014 UPI / Card';
+ payNote.style.display='';
+ payNote.textContent='Secure payment by Razorpay \u2014 UPI (PhonePe, Google Pay, Paytm), cards and netbanking accepted.';
+ var suc=document.getElementById('qoSuccess');suc.classList.add('show');
+ suc.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function openRazorpayCheckout(){
+ if(!pendingCheckout)return;
+ if(typeof Razorpay==='undefined'){showCheckoutFallback();return}
+ var g=function(id){return document.getElementById(id).value.trim()};
+ var name=g('qoName'),email=g('qoEmail'),phone=g('qoPhone');
+ var prefill={name:name,contact:phone};
+ var readonly={contact:true};
+ if(email){prefill.email=email;readonly.email=true}
+ checkoutState='open';
+ var rzp=new Razorpay({
+  key:pendingCheckout.keyId,
+  amount:pendingCheckout.amount,
+  currency:'INR',
+  name:'GlowKit',
+  description:'7-in-1 Complete Care Set',
+  order_id:pendingCheckout.razorpayOrderId,
+  prefill:prefill,
+  readonly:readonly,
+  theme:{color:'#3D1E5C'},
+  handler:function(response){
+   checkoutState='verifying';
+   verifyPayment(response);
+  },
+  modal:{ondismiss:function(){
+   if(checkoutState==='verifying'||checkoutState==='done')return;
+   checkoutState='idle';
+   showCheckoutFallback();
+  }}
+ });
+ if(rzp.on)rzp.on('payment.failed',function(){
+  if(checkoutState==='verifying'||checkoutState==='done')return;
+  checkoutState='idle';
+  showCheckoutFallback('failed');
+ });
+ rzp.open();
+}
+function showPaymentResult(confirmed,oid){
+ checkoutState='done';
+ pendingCheckout=null;
+ document.getElementById('qoForm').style.display='none';
+ document.getElementById('plannerNote').style.display='none';
+ var cp=document.querySelector('.co-place');if(cp)cp.style.display='none';
+ document.getElementById('qoSuccessTitle').textContent=confirmed?'Order confirmed \uD83C\uDF89':'Payment received \u2014 confirmation pending';
+ document.getElementById('qoOid').textContent=oid;
+ document.getElementById('qoSuccessMsg').textContent=confirmed
+  ?'Payment successful \uD83C\uDF89 Your order is confirmed. Order ID '+oid+' \u2014 keep it for tracking. FREE Glow-Up Planner PDF will be sent on WhatsApp to your mobile.'
+  :'Payment received but confirmation pending \u2014 we will confirm on WhatsApp shortly. Order ID '+oid+'.';
+ document.getElementById('qoSaveNote').textContent='Order ID '+oid+' \u2014 keep it for tracking and support. Your set is dispatched within 1\u20132 working days after payment confirmation, and your tracking ID will be shared on WhatsApp/SMS after dispatch.';
+ var payBtn=document.getElementById('qoPayBtn'),payNote=document.getElementById('qoPayNote');
+ payBtn.style.display='none';
+ payNote.style.display='';
+ payNote.textContent=confirmed
+  ?'Tracking activates after dispatch \u2014 your tracking ID will be shared on WhatsApp/SMS to your order mobile number.'
+  :'Please do not pay again. Keep your Order ID above for support.';
+ var btn=document.getElementById('qoSubmit');
+ btn.disabled=true;
+ btn.textContent=confirmed?'Order confirmed':'Confirmation pending';
+ var suc=document.getElementById('qoSuccess');suc.classList.add('show');
+ suc.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function verifyPayment(response){
+ var oid=pendingCheckout?pendingCheckout.oid:(orderAttempt?orderAttempt.oid:'');
+ document.getElementById('qoSuccessTitle').textContent='Confirming your payment\u2026';
+ document.getElementById('qoSuccessMsg').textContent='Please wait a moment while we confirm your payment securely.';
+ document.getElementById('qoPayBtn').style.display='none';
+ var suc=document.getElementById('qoSuccess');suc.classList.add('show');
+ suc.scrollIntoView({behavior:'smooth',block:'center'});
+ function pending(){showPaymentResult(false,oid)}
+ if(!ORDER_ENDPOINT){pending();return}
+ fetch(ORDER_ENDPOINT,{
+  method:'POST',
+  headers:{'Content-Type':'text/plain;charset=utf-8'},
+  body:JSON.stringify({
+   action:'verify_payment',
+   razorpay_order_id:response.razorpay_order_id,
+   razorpay_payment_id:response.razorpay_payment_id,
+   razorpay_signature:response.razorpay_signature
+  })
+ }).then(function(r){return r.json()}).then(function(res){
+  if(res&&res.ok)showPaymentResult(true,res.orderId||oid);
+  else pending();
+ }).catch(pending);
+}
+/* Pay button reopens direct checkout when one is pending; otherwise it is the
+   prefilled Payment Page link (fallback flow). */
+document.getElementById('qoPayBtn').addEventListener('click',function(e){
+ if(pendingCheckout){e.preventDefault();openRazorpayCheckout()}
+});
 document.getElementById('qoSubmit').addEventListener('click',function(){
  if(orderAttempt&&orderAttempt.locked)return; /* no duplicate Order IDs from repeat taps */
  var checks=[
@@ -1236,7 +1372,7 @@ document.getElementById('qoSubmit').addEventListener('click',function(){
  var btn=document.getElementById('qoSubmit'),errBox=document.getElementById('qoError');
  errBox.classList.remove('show');
  btn.disabled=true;
- btn.textContent='Saving your order…';
+ btn.textContent=payChoice==='prepaid'?'Opening secure payment…':'Saving your order…';
  var g=function(id){return document.getElementById(id).value.trim()};
  var payload={
   orderId:oid,name:g('qoName'),mobile:g('qoPhone'),email:g('qoEmail'),pin:g('qoPin'),
@@ -1260,11 +1396,14 @@ document.getElementById('qoSubmit').addEventListener('click',function(){
   }).then(function(r){return r.json()}).then(function(res){
    if(!res||!res.ok)throw new Error('save failed');
    if(res.orderId)orderAttempt.oid=res.orderId;
-   showOrderSuccess(t,orderAttempt.oid,true);
+   showOrderSuccess(t,orderAttempt.oid,true,{
+    razorpayOrderId:res.razorpayOrderId,keyId:res.keyId,
+    amount:res.amount,total:res.total
+   });
   }).catch(fail);
  }else{
   /* demo-safe mode until the owner deploys the order backend */
-  setTimeout(function(){showOrderSuccess(t,oid,false)},600);
+  setTimeout(function(){showOrderSuccess(t,oid,false,null)},300);
  }
 });
 /* payment return: confirmation is shown only in this payment-success state */
