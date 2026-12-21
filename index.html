@@ -262,6 +262,8 @@ footer .brand{font-size:1.3rem;display:block;margin-bottom:6px}
 .pay-btn:hover{background:var(--deep)}
 .pay-btn.disabled{background:#C9BEDD;color:#5B4A75;cursor:default;pointer-events:none}
 .pay-note{color:var(--grey);font-size:.93rem;margin-top:8px}
+.pay-methods{display:flex;align-items:center;gap:8px;color:var(--grey);font-size:.9rem;font-weight:500;margin:0 0 10px}
+.pay-methods svg{flex:none;color:var(--purple)}
 /* cart */
 .top-actions{display:flex;align-items:center;gap:10px}
 .cart-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;border:1px solid #D8C9E8;background:var(--white);color:var(--purple);cursor:pointer;flex:none}
@@ -705,6 +707,7 @@ footer .biz{color:var(--ink);font-weight:600}
      <button type="button" class="pay-opt on" data-pay="prepaid" role="radio" aria-checked="true"><b>₹399 Prepaid</b>FREE Planner PDF on WhatsApp · No call</button>
      <button type="button" class="pay-opt" data-pay="cod" role="radio" aria-checked="false"><b>₹499 COD</b>Pay on delivery · We call you to verify before dispatch</button>
     </div>
+    <p class="pay-methods"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>UPI (PhonePe, Google Pay, Paytm), cards and netbanking accepted.</p>
     <label class="addon" id="qoAddonWrap"><input type="checkbox" id="qoAddon"><span>Add the <b>Glow-Up Planner PDF for ₹99</b></span></label>
   </form>
   <p class="co-note" id="plannerNote">FREE Glow-Up Planner PDF is sent on WhatsApp to your order mobile number after payment confirmation.</p>
@@ -716,7 +719,7 @@ footer .biz{color:var(--ink);font-weight:600}
    <p id="qoSuccessMsg"></p>
    <div class="qo-details" id="qoDetails"></div>
    <div class="qo-success-btns">
-    <a class="cta pay-btn" id="qoPayBtn" href="#" target="_blank" rel="noopener" style="display:none">Pay ₹399 Securely</a>
+    <a class="cta pay-btn" id="qoPayBtn" href="#" rel="noopener" style="display:none">Pay ₹399 Securely</a>
    </div>
    <p class="pay-note" id="qoPayNote" style="display:none"></p>
    <p class="save-note" id="qoSaveNote"></p>
@@ -780,12 +783,17 @@ footer .biz{color:var(--ink);font-weight:600}
 /* ===== OWNER SETTINGS — fill these in to go live (public URLs / contact only, never keys) =====
    ORDER_ENDPOINT: Google Apps Script Web app URL (ends with /exec) from the order-backend pack.
      Until it is set, Place Order runs in honest demo-safe mode and does not claim the order is saved.
-   PAYMENT_LINKS: one Razorpay Payment Page per exact prepaid total. The Pay button opens the
-     link matching the cart total, so a bundle can never be undercharged. Set each page's return /
+   PAYMENT_LINKS: one Razorpay Payment Page per exact prepaid total, using the LONG
+     pages.razorpay.com URLs (short links drop prefill params). The amount is fixed
+     on each page and taken automatically; the gateway offers UPI (PhonePe, Google Pay,
+     Paytm), cards and netbanking. Only the customer's name/email/phone are appended as
+     prefill params so they never retype anything, and there is no Order ID field or
+     typing on the payment page; prepaid Place Order then auto-redirects to that prefilled
+     URL. Set each page's return /
      redirect URL to this page with ?payment=success&oid=ORDER_ID to show the confirmed state.
    SUPPORT_WHATSAPP: digits with country code, e.g. "919999999999". SUPPORT_EMAIL: support inbox. */
 var ORDER_ENDPOINT = "";
-var PAYMENT_LINKS = {399:"https://rzp.io/rzp/PBIAci5", 718:"https://rzp.io/rzp/NzMZcRsr", 1017:"https://rzp.io/rzp/eHXRwwf"};
+var PAYMENT_LINKS = {399:"https://pages.razorpay.com/pl_UEkbXGRCkw6xjW/view", 718:"https://pages.razorpay.com/pl_UEkh5XJ2mv3Ex5/view", 1017:"https://pages.razorpay.com/pl_UEkiLGcBkV8ZDe/view"};
 var SUPPORT_WHATSAPP = "917019715755";
 var SUPPORT_EMAIL = "Aicassai.in@gmail.com";
 /* Delivery: owner confirmed 21 Dec 2026 — free delivery across India. Change the amount here only. */
@@ -915,7 +923,26 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeLb()});
 /* quick order form + cart (in-memory page state) */
 var payChoice='prepaid';
 var orderAttempt=null; /* {oid, locked} — one Order ID per attempt, stable across the payment step */
+var payRedirectTimer=null; /* pending auto-redirect to the prefilled Razorpay page */
+function clearPayRedirect(){
+ if(payRedirectTimer){clearTimeout(payRedirectTimer);payRedirectTimer=null}
+}
+/* Razorpay Payment Page prefill: append ONLY the checkout name, email (only
+   if entered) and 10-digit mobile so the customer never retypes anything on
+   the payment page. The amount is fixed on the page and taken automatically,
+   and there is no Order ID field or typing anywhere in payment. Every value
+   is URL-encoded. Long pages.razorpay.com URLs are required here: short
+   links drop these params. */
+function paymentUrlWithPrefill(link){
+ var g=function(id){return document.getElementById(id).value.trim()};
+ var name=g('qoName'),email=g('qoEmail'),phone=g('qoPhone');
+ var params=['name='+encodeURIComponent(name)];
+ if(email)params.push('email='+encodeURIComponent(email));
+ params.push('phone='+encodeURIComponent(phone));
+ return link+(link.indexOf('?')>-1?'&':'?')+params.join('&');
+}
 function resetAttempt(){
+ clearPayRedirect();
  orderAttempt=null;
  var btn=document.getElementById('qoSubmit');
  if(btn)btn.disabled=false;
@@ -1080,6 +1107,7 @@ function showView(){
   renderCart();
   window.scrollTo(0,0);
  }else{
+  clearPayRedirect();
   document.body.classList.remove('on-checkout');
   if(h==='#inside'||h==='#track'||h==='#policies'||h==='#privacy'||h==='#terms'||h==='#refunds'||h==='#shipping'){
    var el=document.querySelector(h);
@@ -1121,8 +1149,8 @@ function showOrderSuccess(t,oid,saved){
  var msg=document.getElementById('qoSuccessMsg');
  msg.textContent='';
  if(payChoice==='prepaid'){
-  document.getElementById('qoSuccessTitle').textContent='Almost done — complete your payment to confirm';
-  msg.textContent='Complete your '+fmt(t.total)+' payment below to confirm your order — no verification call needed. Your FREE Glow-Up Planner PDF is sent on WhatsApp to '+phone+' after payment confirmation, and your tracking ID is shared on WhatsApp/SMS after dispatch.';
+  document.getElementById('qoSuccessTitle').textContent='Almost done — opening secure payment';
+  msg.textContent='Opening secure payment\u2026 Amount is set automatically. Pay with PhonePe, Google Pay, any UPI app or card.';
  }else{
   document.getElementById('qoSuccessTitle').textContent=saved?'Order received — we will call you to verify':'Almost done — order saving is activating';
   var strong=document.createElement('b');strong.textContent=phone;
@@ -1146,17 +1174,19 @@ function showOrderSuccess(t,oid,saved){
   d.appendChild(lab);d.appendChild(val);details.appendChild(d);
  });
  var payBtn=document.getElementById('qoPayBtn'),payNote=document.getElementById('qoPayNote');
+ var prefilledPayUrl='';
  if(payChoice==='prepaid'){
   payBtn.style.display='';payNote.style.display='';
   var link=PAYMENT_LINKS[t.total]||'';
   if(link){
-   payBtn.href=link;payBtn.classList.remove('disabled');
-   payBtn.textContent='Pay '+fmt(t.total)+' Securely';
-   payNote.textContent='Enter your Order ID '+oid+' on the payment page so we can match your payment. Your order is confirmed once payment succeeds.';
+   prefilledPayUrl=paymentUrlWithPrefill(link);
+   payBtn.href=prefilledPayUrl;payBtn.classList.remove('disabled');
+   payBtn.textContent='Pay '+fmt(t.total)+' \u2014 UPI / Card';
+   payNote.textContent='Opening secure payment automatically \u2014 amount is set, no retyping. If it does not open, tap the Pay button.';
   }else{
    payBtn.removeAttribute('href');payBtn.classList.add('disabled');
    payBtn.textContent='Payment link activating soon';
-   payNote.textContent='Payment link activating soon — choose COD or wait a little. When it opens, enter your Order ID '+oid+' on the payment page so we can match your payment.';
+   payNote.textContent='Payment link activating soon \u2014 choose COD or wait a little. Keep your Order ID '+oid+' above for support.';
   }
  }else{
   payBtn.style.display='none';payNote.style.display='';
@@ -1167,6 +1197,19 @@ function showOrderSuccess(t,oid,saved){
  btn.textContent=(payChoice==='prepaid'?'Awaiting payment · ':'Order placed · ')+oid;
  var suc=document.getElementById('qoSuccess');suc.classList.add('show');
  suc.scrollIntoView({behavior:'smooth',block:'center'});
+ /* Prepaid: go straight to the prefilled Razorpay gateway in this same tab,
+    with name, email and phone already filled and the amount set
+    automatically \u2014 the customer just picks PhonePe, Google Pay, any
+    UPI app or card and pays, with no Order ID to enter. Brief pause first
+    so they can see the total; the Pay button above (same prefilled URL)
+    stays as the fallback if the redirect is interrupted. */
+ clearPayRedirect();
+ if(payChoice==='prepaid'&&prefilledPayUrl){
+  payRedirectTimer=setTimeout(function(){
+   payRedirectTimer=null;
+   window.location.href=prefilledPayUrl;
+  },3500);
+ }
 }
 document.getElementById('qoSubmit').addEventListener('click',function(){
  if(orderAttempt&&orderAttempt.locked)return; /* no duplicate Order IDs from repeat taps */
