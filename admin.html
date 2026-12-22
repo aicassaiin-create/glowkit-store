@@ -69,6 +69,8 @@ small{color:var(--muted)}
     <div class="filters" id="filters">
       <button class="chip on" data-f="all">All orders</button>
       <button class="chip" data-f="calls">📞 COD Call Queue</button>
+      <button class="chip" data-f="paypending">⏳ Payment Pending</button>
+      <button class="chip" data-f="paycomplete">✅ Payment Complete</button>
       <button class="chip" data-f="prepaid">Prepaid</button>
       <button class="chip" data-f="dispatch">To dispatch</button>
       <button class="chip" data-f="done">Delivered</button>
@@ -162,6 +164,8 @@ function render(){
   var list = state.orders.filter(function(o){
     if(state.filter==="calls" && o.OrderStatus!=="COD Call Pending") return false;
     if(state.filter==="prepaid" && o.PaymentType!=="Prepaid") return false;
+    if(state.filter==="paypending" && o.PaymentStatus!=="Payment pending") return false;
+    if(state.filter==="paycomplete" && o.PaymentStatus!=="Paid") return false;
     if(state.filter==="dispatch" && ["Confirmed","Call Verified","Paid - Dispatch"].indexOf(o.OrderStatus)<0) return false;
     if(state.filter==="done" && o.OrderStatus!=="Delivered") return false;
     if(q && (o.OrderID+" "+o.Name+" "+o.Mobile+" "+o.PIN+" "+o.City).toLowerCase().indexOf(q)<0) return false;
