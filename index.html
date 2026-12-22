@@ -408,6 +408,25 @@ footer .biz{color:var(--ink);font-weight:600}
 .demo-note{text-align:center;color:var(--grey);font-size:.93rem;margin-top:24px}
 
 </style>
+<!-- Meta Pixel Code -->
+<script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '1258453410070252');
+fbq('track', 'PageView');
+fbq('track', 'ViewContent', {content_name:'Brush Combo 7-in-1', content_type:'product', value:399, currency:'INR'});
+window.trackMeta=function(ev,data){try{if(window.fbq)fbq('track',ev,data||{})}catch(e){}};
+</script>
+<noscript><img height="1" width="1" style="display:none"
+src="https://www.facebook.com/tr?id=1258453410070252&ev=PageView&noscript=1"
+/></noscript>
+<!-- End Meta Pixel Code -->
 </head>
 <body>
 <div id="productView">
@@ -1124,11 +1143,13 @@ renderHeroQty();
 /* add to cart / buy now / drawer quantity */
 function addToCart(){
  cartQty=Math.min(MAX_QTY,cartQty+heroQty);resetAttempt();renderCart();openCart();
+ if(window.trackMeta)trackMeta('AddToCart',{content_name:'Brush Combo 7-in-1',value:qoTotals().total,currency:'INR',num_items:effQty()});
 }
 document.getElementById('addToCartBtn').addEventListener('click',addToCart);
 document.getElementById('stickyAddBtn').addEventListener('click',addToCart);
 function goCheckout(){
  renderCart();
+ if(window.trackMeta)trackMeta('InitiateCheckout',{content_name:'Brush Combo 7-in-1',value:qoTotals().total,currency:'INR',num_items:effQty()});
  if(location.hash==='#checkout'){showView()}else{location.hash='checkout'}
 }
 function showView(){
@@ -1172,7 +1193,14 @@ function qoCheck(id,test){
  el.addEventListener('input',function(){var w=el.closest('.field');if(w)w.classList.remove('bad')});
  el.addEventListener('change',function(){var w=el.closest('.field');if(w)w.classList.remove('bad')});
 });
+var lastOrderTotal=0,lastOrderQty=1,lastPurchaseOid='';
+function firePurchase(oid,total,qty){
+ if(lastPurchaseOid===oid)return;lastPurchaseOid=oid;
+ if(window.trackMeta)trackMeta('Purchase',{content_name:'Brush Combo 7-in-1',value:total,currency:'INR',num_items:qty,order_id:oid});
+}
 function showOrderSuccess(t,oid,saved,gateway){
+ lastOrderTotal=t.total;lastOrderQty=t.qty;
+ if(payChoice==='cod'&&saved)firePurchase(oid,t.total,t.qty);
  var g=function(id){return document.getElementById(id).value.trim()};
  var phone=g('qoPhone'),email=g('qoEmail');
  var payLine=(payChoice==='prepaid'?'Prepaid ':'COD ')+fmt(t.set)+' × '+t.qty+(t.discount>0?' − '+fmt(t.discount)+' bundle discount ('+Math.round(t.rate*100)+'% off)':'')+(payChoice==='prepaid'?' (FREE Glow-Up Planner PDF included)':(t.addon?' + Glow-Up Planner PDF ₹99':''));
@@ -1311,6 +1339,7 @@ function openRazorpayCheckout(){
  rzp.open();
 }
 function showPaymentResult(confirmed,oid){
+ if(confirmed)firePurchase(oid,lastOrderTotal,lastOrderQty);
  checkoutState='done';
  pendingCheckout=null;
  document.getElementById('qoForm').style.display='none';
