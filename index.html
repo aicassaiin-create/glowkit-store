@@ -801,7 +801,22 @@ footer .biz{color:var(--ink);font-weight:600}
      URL. Set each page's return /
      redirect URL to this page with ?payment=success&oid=ORDER_ID to show the confirmed state.
    SUPPORT_WHATSAPP: digits with country code, e.g. "919999999999". SUPPORT_EMAIL: support inbox. */
-var ORDER_ENDPOINT = "";
+var ORDER_ENDPOINT = "https://script.google.com/macros/s/AKfycbxwZaUALeXdjPglZpammyMgdNZh6Lwnnv0YdErFsKQSBSOmVS2UIJ55hP1KcK2Qips1lQ/exec";
+/* Visit beacon: once per session, fire-and-forget, no UI. */
+(function(){
+ try{
+  if(sessionStorage.getItem('glowkit_visit_sent'))return;
+  sessionStorage.setItem('glowkit_visit_sent','1');
+ }catch(e){/* storage unavailable: still send once for this page load */}
+ try{
+  fetch(ORDER_ENDPOINT,{
+   method:'POST',
+   headers:{'Content-Type':'text/plain;charset=utf-8'},
+   body:JSON.stringify({type:'visit',source:document.referrer||'direct',page:'store'}),
+   keepalive:true
+  }).catch(function(){});
+ }catch(e){}
+})();
 var PAYMENT_LINKS = {399:"https://pages.razorpay.com/pl_UEkbXGRCkw6xjW/view", 718:"https://pages.razorpay.com/pl_UEkh5XJ2mv3Ex5/view", 1017:"https://pages.razorpay.com/pl_UEkiLGcBkV8ZDe/view"};
 var SUPPORT_WHATSAPP = "917019715755";
 var SUPPORT_EMAIL = "Aicassai.in@gmail.com";
