@@ -986,7 +986,7 @@ var cartQty=0,heroQty=1,MAX_QTY=3;
 function effQty(){return cartQty>0?cartQty:heroQty}
 function fmt(n){return '₹'+n.toLocaleString('en-IN')}
 function priceFor(qty,pay){
- var unit=pay==='prepaid'?399:499;
+ var unit=(pay==='prepaid'&&new URLSearchParams(location.search).get('test1')==='1')?1:(pay==='prepaid'?399:499);
  var rate=qty===2?0.10:(qty>=3?0.15:0);
  var subtotal=unit*qty;
  var discount=Math.round(subtotal*rate);
@@ -1393,7 +1393,7 @@ document.getElementById('qoSubmit').addEventListener('click',function(){
   orderId:oid,name:g('qoName'),mobile:g('qoPhone'),email:g('qoEmail'),pin:g('qoPin'),
   address:g('qoAddress'),city:g('qoCity'),state:g('qoState'),qty:t.qty,
   paymentType:payChoice==='prepaid'?'Prepaid':'COD',plannerAddon:!!t.addon,
-  deliveryCharge:DELIVERY_CHARGE,total:t.total
+  deliveryCharge:DELIVERY_CHARGE,total:t.total,test1:new URLSearchParams(location.search).get('test1')==='1'
  };
  function fail(){
   orderAttempt.locked=false; /* same Order ID is reused on retry */
