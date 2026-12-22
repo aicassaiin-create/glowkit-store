@@ -64,6 +64,8 @@ small{color:var(--muted)}
       <div class="stat"><b id="stPrepaid">0</b><span>Prepaid to confirm</span></div>
       <div class="stat"><b id="stRevenue">₹0</b><span>Confirmed revenue</span></div>
       <div class="stat"><b id="stVisits">0</b><span>Store visits</span></div>
+      <div class="stat"><b id="stSales">0</b><span>Total sales (orders)</span></div>
+      <div class="stat"><b id="stTotalRev">₹0</b><span>Total revenue</span></div>
     </div>
     <input id="search" placeholder="Search name, mobile, Order ID, PIN…">
     <div class="filters" id="filters">
@@ -158,6 +160,9 @@ function render(){
   $("stPrepaid").textContent = pre.length;
   $("stRevenue").textContent = money(rev);
   var vv=$("stVisits"); if(vv) vv.textContent = (state.visits||[]).length;
+  var sold = state.orders.filter(function(o){ return o.OrderStatus!=="Cancelled" && o.PaymentStatus!=="Payment pending"; });
+  var ss=$("stSales"); if(ss) ss.textContent = sold.length;
+  var tr=$("stTotalRev"); if(tr) tr.textContent = money(sold.reduce(function(s,o){ return s + Number(o.Total||0); },0));
   $("modeNote").textContent = ORDER_ENDPOINT ? "Live mode: orders load from your Google Sheet." : "Demo mode: sample orders. Connect the backend URL to go live.";
 
   var q = $("search").value.trim().toLowerCase();
